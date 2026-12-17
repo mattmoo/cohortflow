@@ -25,6 +25,7 @@
     <li><a class="dropdown-item" href="../articles/attrition-tables.html">Attrition tables</a></li>
     <li><a class="dropdown-item" href="../articles/consort-diagrams.html">CONSORT diagrams</a></li>
     <li><a class="dropdown-item" href="../articles/describing-exclusions.html">Describing who was excluded</a></li>
+    <li><a class="dropdown-item" href="../articles/methods-paragraph.html">Writing the methods paragraph</a></li>
     <li><a class="dropdown-item" href="../articles/staged-pipelines.html">Staged pipelines and missing units</a></li>
     <li><hr class="dropdown-divider"></li>
     <li><h6 class="dropdown-header" data-toc-skip>Study designs</h6></li>
@@ -59,6 +60,10 @@
 <h3 id="new-features-0-0-0-9018">New features<a class="anchor" aria-label="anchor" href="#new-features-0-0-0-9018"></a></h3>
 <ul><li>
 <code><a href="../reference/as_narrative.html">as_narrative()</a></code> has four new arguments for sentences before randomisation; their defaults give the same text as before. <code>leaving = "all"</code> ends every sentence with “, leaving n”, not just the last. <code>stage_labels</code> names the stage a sentence describes, keyed by category name or step label (“Of 200 participants assessed for eligibility, at electronic pre-screening, 16 (8.0%) were excluded …”; “Of those remaining, a further 41 …”). <code>leaving_labels</code> extends a leaving clause (“, leaving 143 who were ARISE eligible”). <code>final_sentence = FALSE</code> leaves off “The final cohort comprised …”, which is allowed only when the paragraph already ends with the final count. Label names that match no category or step warn.</li>
+</ul></div>
+<div class="section level3">
+<h3 id="documentation-0-0-0-9018">Documentation<a class="anchor" aria-label="anchor" href="#documentation-0-0-0-9018"></a></h3>
+<ul><li>New article “Writing the methods paragraph” (<code>vignettes/articles/methods-paragraph.Rmd</code>) covers <code><a href="../reference/as_narrative.html">as_narrative()</a></code>: how the sentences are built, the formatting options, and naming each stage of selection with the new arguments. “Get started” links to it.</li>
 </ul></div>
 </div>
     <div class="section level2">

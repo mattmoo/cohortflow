@@ -337,6 +337,11 @@ as_narrative(flow, style = "bullets", unit = "people")
 - The final cohort comprised 195 people (65.0% of those assessed): 107
   in Control and 88 in Intervention.
 
+The [Writing the methods
+paragraph](https://mattmoo.github.io/cohortflow/articles/methods-paragraph.html)
+article covers the rest of the options, including naming each stage of
+selection and the cohort it leaves.
+
 ## 8. Save the criteria
 
 A criteria pipeline can be written to YAML and read back, so the exact

@@ -12,6 +12,8 @@
   diagrams](https://mattmoo.github.io/cohortflow/articles/consort-diagrams.md):
 - [Describing who was
   excluded](https://mattmoo.github.io/cohortflow/articles/describing-exclusions.md):
+- [Writing the methods
+  paragraph](https://mattmoo.github.io/cohortflow/articles/methods-paragraph.md):
 - [Staged pipelines and missing
   units](https://mattmoo.github.io/cohortflow/articles/staged-pipelines.md):
 
