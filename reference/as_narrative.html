@@ -15,7 +15,7 @@ always agrees with the table and the diagram."><meta property="og:image" content
 
     <a class="navbar-brand me-2" href="../index.html">cohortflow</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.0.0.9017</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.0.0.9018</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -82,7 +82,11 @@ always agrees with the table and the diagram.</p>
 <span>  show_categories <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  drop_randomise <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  lowercase_reasons <span class="op">=</span> <span class="cn">TRUE</span>,</span>
-<span>  style <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"prose"</span>, <span class="st">"bullets"</span><span class="op">)</span></span>
+<span>  style <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"prose"</span>, <span class="st">"bullets"</span><span class="op">)</span>,</span>
+<span>  leaving <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"last"</span>, <span class="st">"all"</span><span class="op">)</span>,</span>
+<span>  stage_labels <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  leaving_labels <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  final_sentence <span class="op">=</span> <span class="cn">TRUE</span></span>
 <span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># S3 method for class 'cf_narrative'</span></span>
@@ -147,6 +151,31 @@ becomes "age missing"), unless the first word looks like an acronym
 sentence per line, each starting <code>"- "</code> (Markdown list items).</p></dd>
 
 
+<dt id="arg-leaving">leaving<a class="anchor" aria-label="anchor" href="#arg-leaving"></a></dt>
+<dd><p>Which sentences before randomisation end ", leaving n":
+<code>"last"</code> (default) for only the last one, or <code>"all"</code> for every one.</p></dd>
+
+
+<dt id="arg-stage-labels">stage_labels<a class="anchor" aria-label="anchor" href="#arg-stage-labels"></a></dt>
+<dd><p>Optional named character vector of text naming the
+stage of a sentence before randomisation, keyed by category name (or
+step label for uncategorised steps, or with <code>show_categories = FALSE</code>).
+Used verbatim; see the Wording section. Default <code>NULL</code>.</p></dd>
+
+
+<dt id="arg-leaving-labels">leaving_labels<a class="anchor" aria-label="anchor" href="#arg-leaving-labels"></a></dt>
+<dd><p>Optional named character vector, with the same keys
+as <code>stage_labels</code>, of text to follow the count in a sentence's leaving
+clause, as in ", leaving 143 <em>who were eligible</em>". Default <code>NULL</code>.</p></dd>
+
+
+<dt id="arg-final-sentence">final_sentence<a class="anchor" aria-label="anchor" href="#arg-final-sentence"></a></dt>
+<dd><p>Logical. When <code>FALSE</code>, the closing "The final cohort
+comprised ..." sentence is left off. Allowed only when the paragraph
+would otherwise end ", leaving n": with no <code><a href="randomise.html">randomise()</a></code> split (or
+<code>drop_randomise = TRUE</code>) and at least one exclusion. Default <code>TRUE</code>.</p></dd>
+
+
 <dt id="arg-x">x<a class="anchor" aria-label="anchor" href="#arg-x"></a></dt>
 <dd><p>A <code>cf_narrative</code> object.</p></dd>
 
@@ -173,7 +202,20 @@ removed nobody are left out.</p></li>
 open "A further ...". Each gives the number removed and its percentage
 of those entering that category or step, then the reason(s): one reason
 in brackets, several as a list with their own counts. The last sentence
-before randomisation (or before the final sentence) ends ", leaving n".</unit></p></li>
+before randomisation (or before the final sentence) ends ", leaving n";
+with <code>leaving = "all"</code>, every sentence before randomisation does, n being
+the number remaining after that category or step.</unit></p></li>
+<li><p><code>stage_labels</code> names the stage a sentence describes, keyed by category
+name (or step label for uncategorised steps). The first sentence then
+reads "Of N <unit> &lt;assessed_label&gt;, <stage label>, k (p%) were
+excluded ..." and a later one "<stage label>, a further k (p%) ...".
+<code>leaving_labels</code>, with the same keys, extends a leaving clause to
+", leaving n <leaving label>"; it has no effect on a sentence without a
+leaving clause. Both are used verbatim, so capitalise a later sentence's
+stage label yourself, and both apply only to sentences before
+randomisation: the randomisation and per-arm sentences are unchanged.
+Groups without an entry keep the default wording; names that match no
+category or step before randomisation are ignored with a warning.</leaving></stage></stage></unit></p></li>
 <li><p>The removal text for each step is its <code>reason</code>. Exclusion steps default
 to their label; an inclusion step without a <code>reason</code> reads
 <code>not meeting "&lt;label&gt;"</code>.</p></li>
@@ -183,7 +225,9 @@ arm value forms an arm called "Missing", as in the diagram. After it,
 each sentence gives per-arm counts, with percentages of the number of
 that arm entering the step.</p></li>
 <li><p>The last sentence gives the final cohort and its percentage of those
-assessed, broken down by arm when there are arms.</p></li>
+assessed, broken down by arm when there are arms. <code>final_sentence = FALSE</code> leaves it off, which is allowed only when the paragraph already
+ends ", leaving n" (no arms, and at least one exclusion), so the final
+count is always reported.</p></li>
 <li><p><code>count_by</code> changes what is counted but not the noun: set <code>unit</code> to match
 (e.g. <code>count_by = "participant_id", unit = "participants"</code> for a
 crossover trial with one row per participant-period).</p></li>
@@ -238,6 +282,25 @@ the same numbers.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> missing (n = 10) and under 18 (n = 6). A further 41 (22.3%) were excluded (did</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> not consent). A further 7 (4.9%) were excluded (withdrew consent), leaving 136.</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> The final cohort comprised 136 participants (68.0% of those assessed).</span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># Name each stage, report the number left after every one, and end on the</span></span></span>
+<span class="r-in"><span><span class="co"># last stage instead of a separate final-cohort sentence.</span></span></span>
+<span class="r-in"><span><span class="fu">as_narrative</span><span class="op">(</span></span></span>
+<span class="r-in"><span>  <span class="va">flow</span>,</span></span>
+<span class="r-in"><span>  drop_randomise <span class="op">=</span> <span class="cn">TRUE</span>,</span></span>
+<span class="r-in"><span>  leaving        <span class="op">=</span> <span class="st">"all"</span>,</span></span>
+<span class="r-in"><span>  stage_labels   <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Age"</span> <span class="op">=</span> <span class="st">"at the age check"</span>,</span></span>
+<span class="r-in"><span>                     <span class="st">"Consented"</span> <span class="op">=</span> <span class="st">"Of those remaining"</span>,</span></span>
+<span class="r-in"><span>                     <span class="st">"Withdrew consent"</span> <span class="op">=</span> <span class="st">"After randomisation"</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  leaving_labels <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Consented"</span> <span class="op">=</span> <span class="st">"who were randomised"</span>,</span></span>
+<span class="r-in"><span>                     <span class="st">"Withdrew consent"</span> <span class="op">=</span> <span class="st">"in the final cohort"</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  final_sentence <span class="op">=</span> <span class="cn">FALSE</span></span></span>
+<span class="r-in"><span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Of 200 participants assessed for eligibility, at the age check, 16 (8.0%) were</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> excluded: age missing (n = 10) and under 18 (n = 6), leaving 184. Of those</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> remaining, a further 41 (22.3%) were excluded (did not consent), leaving 143</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> who were randomised. After randomisation, a further 7 (4.9%) were excluded</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> (withdrew consent), leaving 136 in the final cohort.</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

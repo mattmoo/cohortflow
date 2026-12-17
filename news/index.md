@@ -1,5 +1,22 @@
 # Changelog
 
+## cohortflow 0.0.0.9018
+
+### New features
+
+- [`as_narrative()`](https://mattmoo.github.io/cohortflow/reference/as_narrative.md)
+  has four new arguments for sentences before randomisation; their
+  defaults give the same text as before. `leaving = "all"` ends every
+  sentence with “, leaving n”, not just the last. `stage_labels` names
+  the stage a sentence describes, keyed by category name or step label
+  (“Of 200 participants assessed for eligibility, at electronic
+  pre-screening, 16 (8.0%) were excluded …”; “Of those remaining, a
+  further 41 …”). `leaving_labels` extends a leaving clause (“, leaving
+  143 who were ARISE eligible”). `final_sentence = FALSE` leaves off
+  “The final cohort comprised …”, which is allowed only when the
+  paragraph already ends with the final count. Label names that match no
+  category or step warn.
+
 ## cohortflow 0.0.0.9017
 
 ### Documentation

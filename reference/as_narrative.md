@@ -23,7 +23,11 @@ as_narrative(
   show_categories = TRUE,
   drop_randomise = FALSE,
   lowercase_reasons = TRUE,
-  style = c("prose", "bullets")
+  style = c("prose", "bullets"),
+  leaving = c("last", "all"),
+  stage_labels = NULL,
+  leaving_labels = NULL,
+  final_sentence = TRUE
 )
 
 # S3 method for class 'cf_narrative'
@@ -89,6 +93,33 @@ print(x, ...)
   `"prose"` (default) for one paragraph, or `"bullets"` for one sentence
   per line, each starting `"- "` (Markdown list items).
 
+- leaving:
+
+  Which sentences before randomisation end ", leaving n": `"last"`
+  (default) for only the last one, or `"all"` for every one.
+
+- stage_labels:
+
+  Optional named character vector of text naming the stage of a sentence
+  before randomisation, keyed by category name (or step label for
+  uncategorised steps, or with `show_categories = FALSE`). Used
+  verbatim; see the Wording section. Default `NULL`.
+
+- leaving_labels:
+
+  Optional named character vector, with the same keys as `stage_labels`,
+  of text to follow the count in a sentence's leaving clause, as in ",
+  leaving 143 *who were eligible*". Default `NULL`.
+
+- final_sentence:
+
+  Logical. When `FALSE`, the closing "The final cohort comprised ..."
+  sentence is left off. Allowed only when the paragraph would otherwise
+  end ", leaving n": with no
+  [`randomise()`](https://mattmoo.github.io/cohortflow/reference/randomise.md)
+  split (or `drop_randomise = TRUE`) and at least one exclusion. Default
+  `TRUE`.
+
 - x:
 
   A `cf_narrative` object.
@@ -117,7 +148,21 @@ string.
   of those entering that category or step, then the reason(s): one
   reason in brackets, several as a list with their own counts. The last
   sentence before randomisation (or before the final sentence) ends ",
-  leaving n".
+  leaving n"; with `leaving = "all"`, every sentence before
+  randomisation does, n being the number remaining after that category
+  or step.
+
+- `stage_labels` names the stage a sentence describes, keyed by category
+  name (or step label for uncategorised steps). The first sentence then
+  reads "Of N \<assessed_label\>, , k (p%) were excluded ..." and a
+  later one ", a further k (p%) ...". `leaving_labels`, with the same
+  keys, extends a leaving clause to ", leaving n "; it has no effect on
+  a sentence without a leaving clause. Both are used verbatim, so
+  capitalise a later sentence's stage label yourself, and both apply
+  only to sentences before randomisation: the randomisation and per-arm
+  sentences are unchanged. Groups without an entry keep the default
+  wording; names that match no category or step before randomisation are
+  ignored with a warning.
 
 - The removal text for each step is its `reason`. Exclusion steps
   default to their label; an inclusion step without a `reason` reads
@@ -133,6 +178,9 @@ string.
 
 - The last sentence gives the final cohort and its percentage of those
   assessed, broken down by arm when there are arms.
+  `final_sentence = FALSE` leaves it off, which is allowed only when the
+  paragraph already ends ", leaving n" (no arms, and at least one
+  exclusion), so the final count is always reported.
 
 - `count_by` changes what is counted but not the noun: set `unit` to
   match (e.g. `count_by = "participant_id", unit = "participants"` for a
@@ -194,4 +242,23 @@ as_narrative(flow, drop_randomise = TRUE)
 #> missing (n = 10) and under 18 (n = 6). A further 41 (22.3%) were excluded (did
 #> not consent). A further 7 (4.9%) were excluded (withdrew consent), leaving 136.
 #> The final cohort comprised 136 participants (68.0% of those assessed).
+
+# Name each stage, report the number left after every one, and end on the
+# last stage instead of a separate final-cohort sentence.
+as_narrative(
+  flow,
+  drop_randomise = TRUE,
+  leaving        = "all",
+  stage_labels   = c("Age" = "at the age check",
+                     "Consented" = "Of those remaining",
+                     "Withdrew consent" = "After randomisation"),
+  leaving_labels = c("Consented" = "who were randomised",
+                     "Withdrew consent" = "in the final cohort"),
+  final_sentence = FALSE
+)
+#> Of 200 participants assessed for eligibility, at the age check, 16 (8.0%) were
+#> excluded: age missing (n = 10) and under 18 (n = 6), leaving 184. Of those
+#> remaining, a further 41 (22.3%) were excluded (did not consent), leaving 143
+#> who were randomised. After randomisation, a further 7 (4.9%) were excluded
+#> (withdrew consent), leaving 136 in the final cohort.
 ```

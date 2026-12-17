@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">cohortflow</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.0.0.9017</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.0.0.9018</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -53,6 +53,14 @@
       <small>Source: <a href="https://github.com/mattmoo/cohortflow/blob/master/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.0.0.9018" id="cohortflow-0009018">cohortflow 0.0.0.9018<a class="anchor" aria-label="anchor" href="#cohortflow-0009018"></a></h2>
+<div class="section level3">
+<h3 id="new-features-0-0-0-9018">New features<a class="anchor" aria-label="anchor" href="#new-features-0-0-0-9018"></a></h3>
+<ul><li>
+<code><a href="../reference/as_narrative.html">as_narrative()</a></code> has four new arguments for sentences before randomisation; their defaults give the same text as before. <code>leaving = "all"</code> ends every sentence with “, leaving n”, not just the last. <code>stage_labels</code> names the stage a sentence describes, keyed by category name or step label (“Of 200 participants assessed for eligibility, at electronic pre-screening, 16 (8.0%) were excluded …”; “Of those remaining, a further 41 …”). <code>leaving_labels</code> extends a leaving clause (“, leaving 143 who were ARISE eligible”). <code>final_sentence = FALSE</code> leaves off “The final cohort comprised …”, which is allowed only when the paragraph already ends with the final count. Label names that match no category or step warn.</li>
+</ul></div>
+</div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.0.0.9017" id="cohortflow-0009017">cohortflow 0.0.0.9017<a class="anchor" aria-label="anchor" href="#cohortflow-0009017"></a></h2>
 <div class="section level3">
