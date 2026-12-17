@@ -15,7 +15,11 @@ as_narrative(
   show_categories = TRUE,
   drop_randomise = FALSE,
   lowercase_reasons = TRUE,
-  style = c("prose", "bullets")
+  style = c("prose", "bullets"),
+  leaving = c("last", "all"),
+  stage_labels = NULL,
+  leaving_labels = NULL,
+  final_sentence = TRUE
 )
 
 \method{print}{cf_narrative}(x, ...)
@@ -55,6 +59,23 @@ becomes "age missing"), unless the first word looks like an acronym
 \item{style}{\code{"prose"} (default) for one paragraph, or \code{"bullets"} for one
 sentence per line, each starting \code{"- "} (Markdown list items).}
 
+\item{leaving}{Which sentences before randomisation end ", leaving n":
+\code{"last"} (default) for only the last one, or \code{"all"} for every one.}
+
+\item{stage_labels}{Optional named character vector of text naming the
+stage of a sentence before randomisation, keyed by category name (or
+step label for uncategorised steps, or with \code{show_categories = FALSE}).
+Used verbatim; see the Wording section. Default \code{NULL}.}
+
+\item{leaving_labels}{Optional named character vector, with the same keys
+as \code{stage_labels}, of text to follow the count in a sentence's leaving
+clause, as in ", leaving 143 \emph{who were eligible}". Default \code{NULL}.}
+
+\item{final_sentence}{Logical. When \code{FALSE}, the closing "The final cohort
+comprised ..." sentence is left off. Allowed only when the paragraph
+would otherwise end ", leaving n": with no \code{\link[=randomise]{randomise()}} split (or
+\code{drop_randomise = TRUE}) and at least one exclusion. Default \code{TRUE}.}
+
 \item{x}{A \code{cf_narrative} object.}
 
 \item{...}{Ignored.}
@@ -82,7 +103,20 @@ removed nobody are left out.
 open "A further ...". Each gives the number removed and its percentage
 of those entering that category or step, then the reason(s): one reason
 in brackets, several as a list with their own counts. The last sentence
-before randomisation (or before the final sentence) ends ", leaving n".
+before randomisation (or before the final sentence) ends ", leaving n";
+with \code{leaving = "all"}, every sentence before randomisation does, n being
+the number remaining after that category or step.
+\item \code{stage_labels} names the stage a sentence describes, keyed by category
+name (or step label for uncategorised steps). The first sentence then
+reads "Of N \if{html}{\out{<unit>}} <assessed_label>, \if{html}{\out{<stage label>}}, k (p\%) were
+excluded ..." and a later one "\if{html}{\out{<stage label>}}, a further k (p\%) ...".
+\code{leaving_labels}, with the same keys, extends a leaving clause to
+", leaving n \if{html}{\out{<leaving label>}}"; it has no effect on a sentence without a
+leaving clause. Both are used verbatim, so capitalise a later sentence's
+stage label yourself, and both apply only to sentences before
+randomisation: the randomisation and per-arm sentences are unchanged.
+Groups without an entry keep the default wording; names that match no
+category or step before randomisation are ignored with a warning.
 \item The removal text for each step is its \code{reason}. Exclusion steps default
 to their label; an inclusion step without a \code{reason} reads
 \verb{not meeting "<label>"}.
@@ -92,7 +126,9 @@ arm value forms an arm called "Missing", as in the diagram. After it,
 each sentence gives per-arm counts, with percentages of the number of
 that arm entering the step.
 \item The last sentence gives the final cohort and its percentage of those
-assessed, broken down by arm when there are arms.
+assessed, broken down by arm when there are arms. \code{final_sentence = FALSE} leaves it off, which is allowed only when the paragraph already
+ends ", leaving n" (no arms, and at least one exclusion), so the final
+count is always reported.
 \item \code{count_by} changes what is counted but not the noun: set \code{unit} to match
 (e.g. \verb{count_by = "participant_id", unit = "participants"} for a
 crossover trial with one row per participant-period).
@@ -116,6 +152,20 @@ flow <- apply_criteria(dat, crit, id = "participant_id")
 as_narrative(flow)
 as_narrative(flow, style = "bullets")
 as_narrative(flow, drop_randomise = TRUE)
+
+# Name each stage, report the number left after every one, and end on the
+# last stage instead of a separate final-cohort sentence.
+as_narrative(
+  flow,
+  drop_randomise = TRUE,
+  leaving        = "all",
+  stage_labels   = c("Age" = "at the age check",
+                     "Consented" = "Of those remaining",
+                     "Withdrew consent" = "After randomisation"),
+  leaving_labels = c("Consented" = "who were randomised",
+                     "Withdrew consent" = "in the final cohort"),
+  final_sentence = FALSE
+)
 }
 \seealso{
 \code{\link[=as_attrition_tibble]{as_attrition_tibble()}} and \code{\link[=as_consort_diagram]{as_consort_diagram()}}, which report
