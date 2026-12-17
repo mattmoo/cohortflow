@@ -19,7 +19,20 @@
 #'   open "A further ...". Each gives the number removed and its percentage
 #'   of those entering that category or step, then the reason(s): one reason
 #'   in brackets, several as a list with their own counts. The last sentence
-#'   before randomisation (or before the final sentence) ends ", leaving n".
+#'   before randomisation (or before the final sentence) ends ", leaving n";
+#'   with `leaving = "all"`, every sentence before randomisation does, n being
+#'   the number remaining after that category or step.
+#' * `stage_labels` names the stage a sentence describes, keyed by category
+#'   name (or step label for uncategorised steps). The first sentence then
+#'   reads "Of N <unit> <assessed_label>, <stage label>, k (p%) were
+#'   excluded ..." and a later one "<stage label>, a further k (p%) ...".
+#'   `leaving_labels`, with the same keys, extends a leaving clause to
+#'   ", leaving n <leaving label>"; it has no effect on a sentence without a
+#'   leaving clause. Both are used verbatim, so capitalise a later sentence's
+#'   stage label yourself, and both apply only to sentences before
+#'   randomisation: the randomisation and per-arm sentences are unchanged.
+#'   Groups without an entry keep the default wording; names that match no
+#'   category or step before randomisation are ignored with a warning.
 #' * The removal text for each step is its `reason`. Exclusion steps default
 #'   to their label; an inclusion step without a `reason` reads
 #'   `not meeting "<label>"`.
@@ -29,7 +42,10 @@
 #'   each sentence gives per-arm counts, with percentages of the number of
 #'   that arm entering the step.
 #' * The last sentence gives the final cohort and its percentage of those
-#'   assessed, broken down by arm when there are arms.
+#'   assessed, broken down by arm when there are arms. `final_sentence =
+#'   FALSE` leaves it off, which is allowed only when the paragraph already
+#'   ends ", leaving n" (no arms, and at least one exclusion), so the final
+#'   count is always reported.
 #' * `count_by` changes what is counted but not the noun: set `unit` to match
 #'   (e.g. `count_by = "participant_id", unit = "participants"` for a
 #'   crossover trial with one row per participant-period).
@@ -60,6 +76,19 @@
 #'   (`not meeting "<label>"`) are never changed.
 #' @param style `"prose"` (default) for one paragraph, or `"bullets"` for one
 #'   sentence per line, each starting `"- "` (Markdown list items).
+#' @param leaving Which sentences before randomisation end ", leaving n":
+#'   `"last"` (default) for only the last one, or `"all"` for every one.
+#' @param stage_labels Optional named character vector of text naming the
+#'   stage of a sentence before randomisation, keyed by category name (or
+#'   step label for uncategorised steps, or with `show_categories = FALSE`).
+#'   Used verbatim; see the Wording section. Default `NULL`.
+#' @param leaving_labels Optional named character vector, with the same keys
+#'   as `stage_labels`, of text to follow the count in a sentence's leaving
+#'   clause, as in ", leaving 143 *who were eligible*". Default `NULL`.
+#' @param final_sentence Logical. When `FALSE`, the closing "The final cohort
+#'   comprised ..." sentence is left off. Allowed only when the paragraph
+#'   would otherwise end ", leaving n": with no [randomise()] split (or
+#'   `drop_randomise = TRUE`) and at least one exclusion. Default `TRUE`.
 #' @param x A `cf_narrative` object.
 #' @param ... Ignored.
 #'
@@ -83,6 +112,20 @@
 #' as_narrative(flow)
 #' as_narrative(flow, style = "bullets")
 #' as_narrative(flow, drop_randomise = TRUE)
+#'
+#' # Name each stage, report the number left after every one, and end on the
+#' # last stage instead of a separate final-cohort sentence.
+#' as_narrative(
+#'   flow,
+#'   drop_randomise = TRUE,
+#'   leaving        = "all",
+#'   stage_labels   = c("Age" = "at the age check",
+#'                      "Consented" = "Of those remaining",
+#'                      "Withdrew consent" = "After randomisation"),
+#'   leaving_labels = c("Consented" = "who were randomised",
+#'                      "Withdrew consent" = "in the final cohort"),
+#'   final_sentence = FALSE
+#' )
 as_narrative <- function(
   flow,
   assessed_label    = "assessed for eligibility",
@@ -93,11 +136,19 @@ as_narrative <- function(
   show_categories   = TRUE,
   drop_randomise    = FALSE,
   lowercase_reasons = TRUE,
-  style             = c("prose", "bullets")
+  style             = c("prose", "bullets"),
+  leaving           = c("last", "all"),
+  stage_labels      = NULL,
+  leaving_labels    = NULL,
+  final_sentence    = TRUE
 ) {
   if (!inherits(flow, "cf_flow")) {
     rlang::abort("`flow` must be a `cf_flow` object.")
   }
+  leaving_mode <- match.arg(leaving)
+  .narr_check_named_chr(stage_labels, "stage_labels")
+  .narr_check_named_chr(leaving_labels, "leaving_labels")
+  .narr_check_flag(final_sentence, "final_sentence")
   .narr_check_string(assessed_label, "assessed_label")
   .narr_check_string(unit, "unit")
   .narr_check_string(big_mark, "big_mark", allow_empty = TRUE)
@@ -139,14 +190,36 @@ as_narrative <- function(
   pre_idx <- pre_idx[pre_idx > 1L & pre_idx < (if (is.na(split)) n_group else split)]
   pre_idx <- pre_idx[vapply(groups[pre_idx], .consort_has_exclusions, logical(1L))]
 
+  # Stage and leaving labels are keyed by the label of a pre-randomisation
+  # group (category name, or step label for uncategorised steps).
+  pre_end   <- if (is.na(split)) n_group - 1L else split - 1L
+  pre_names <- vapply(groups[seq_len(n_group)[seq_len(n_group) > 1L & seq_len(n_group) <= pre_end]],
+                      function(g) g$row$label, character(1L))
+  .narr_warn_unknown_names(stage_labels, "stage_labels", pre_names)
+  .narr_warn_unknown_names(leaving_labels, "leaving_labels", pre_names)
+
+  if (!final_sentence && (!is.na(split) || length(pre_idx) == 0L)) {
+    rlang::abort(paste0(
+      "`final_sentence = FALSE` needs the last sentence to end \", leaving n\", ",
+      "so the final count is still reported. That is not the case when ",
+      if (!is.na(split)) {
+        "a randomise() step splits the flow into arms (set `drop_randomise = TRUE` to report it pooled)."
+      } else {
+        "nobody is excluded."
+      }
+    ))
+  }
+
   sentences <- character(0L)
   for (i in seq_along(pre_idx)) {
-    leaving <- if (i == length(pre_idx)) {
-      g <- groups[[pre_idx[i]]]
+    g <- groups[[pre_idx[i]]]
+    leaving <- if (leaving_mode == "all" || i == length(pre_idx)) {
       g$row$n - .consort_group_removal(g)$n_removed
     }
     sentences <- c(sentences, .narr_pooled_sentence(
-      groups[[pre_idx[i]]], first = i == 1L, leaving = leaving, n_start = n_start, ctx = ctx
+      g, first = i == 1L, leaving = leaving, n_start = n_start, ctx = ctx,
+      stage_label   = .narr_lookup(stage_labels, g$row$label),
+      leaving_label = .narr_lookup(leaving_labels, g$row$label)
     ))
   }
 
@@ -178,7 +251,7 @@ as_narrative <- function(
               .format_n(n_start, big_mark), unit, assessed_label,
               .format_n(final$n, big_mark), unit)
     }
-  } else {
+  } else if (final_sentence) {
     sentences <- c(sentences, .narr_final_sentence(final, arms, ctx))
   }
 
@@ -256,16 +329,23 @@ knit_print.cf_narrative <- function(x, ...) {
 # "Of N <unit> <assessed>, k (p%) were excluded (<reason>), leaving n." for
 # the first sentence, "A further k (p%) ..." after it. `leaving` is the
 # number remaining after the group, or NULL to leave the clause off.
-.narr_pooled_sentence <- function(group, first, leaving, n_start, ctx) {
+# `stage_label` (or NULL) goes after the first sentence's opening ("Of N
+# ..., <stage>, k ...") or before a later one's ("<Stage>, a further k
+# ..."); `leaving_label` (or NULL) follows the leaving count.
+.narr_pooled_sentence <- function(group, first, leaving, n_start, ctx,
+                                  stage_label = NULL, leaving_label = NULL) {
   removal <- .consort_group_removal(group)
   rows    <- .narr_removal_rows(group)
   rows    <- rows[vapply(rows, function(r) isTRUE(r$n_removed > 0L), logical(1L))]
   reasons <- vapply(rows, .narr_reason, character(1L), lowercase = ctx$lowercase)
 
   opening <- if (first) {
-    sprintf("Of %s %s %s, ", .format_n(n_start, ctx$big_mark), ctx$unit, ctx$assessed_label)
-  } else {
+    sprintf("Of %s %s %s, %s", .format_n(n_start, ctx$big_mark), ctx$unit, ctx$assessed_label,
+            if (is.null(stage_label)) "" else paste0(stage_label, ", "))
+  } else if (is.null(stage_label)) {
     "A further "
+  } else {
+    paste0(stage_label, ", a further ")
   }
   verb <- if (removal$n_removed == 1L) "was" else "were"
   reason_text <- if (length(reasons) == 1L) {
@@ -274,7 +354,13 @@ knit_print.cf_narrative <- function(x, ...) {
     counts <- vapply(rows, function(r) .format_n(r$n_removed, ctx$big_mark), character(1L))
     paste0(": ", .oxford_join(sprintf("%s (n = %s)", reasons, counts)))
   }
-  tail <- if (is.null(leaving)) "" else sprintf(", leaving %s", .format_n(leaving, ctx$big_mark))
+  tail <- if (is.null(leaving)) {
+    ""
+  } else if (is.null(leaving_label)) {
+    sprintf(", leaving %s", .format_n(leaving, ctx$big_mark))
+  } else {
+    sprintf(", leaving %s %s", .format_n(leaving, ctx$big_mark), leaving_label)
+  }
 
   sprintf("%s%s %s excluded%s%s.",
           opening, .narr_count(removal$n_removed, removal$pct_removed, ctx), verb,
@@ -390,6 +476,40 @@ knit_print.cf_narrative <- function(x, ...) {
     rlang::abort(sprintf("`%s` must be a single %sstring.", arg, if (allow_empty) "" else "non-empty "))
   }
   invisible(NULL)
+}
+
+# NULL, or a character vector of non-empty strings with unique, non-empty
+# names.
+.narr_check_named_chr <- function(x, arg) {
+  if (is.null(x)) return(invisible(NULL))
+  nms <- names(x)
+  if (!is.character(x) || length(x) == 0L || anyNA(x) || !all(nzchar(x)) ||
+        is.null(nms) || anyNA(nms) || !all(nzchar(nms)) || anyDuplicated(nms) > 0L) {
+    rlang::abort(sprintf(
+      "`%s` must be NULL or a named character vector of non-empty strings, with unique, non-empty names.",
+      arg
+    ))
+  }
+  invisible(NULL)
+}
+
+# Warns about names of `x` that match no pre-randomisation category or step.
+.narr_warn_unknown_names <- function(x, arg, known) {
+  unknown <- setdiff(names(x), known)
+  if (length(unknown) > 0L) {
+    rlang::warn(sprintf(
+      "Ignoring %s in `%s` that match%s no category or step label before randomisation: %s.",
+      if (length(unknown) == 1L) "a name" else "names", arg,
+      if (length(unknown) == 1L) "es" else "",
+      paste0("\"", unknown, "\"", collapse = ", ")
+    ))
+  }
+  invisible(NULL)
+}
+
+# The entry of named vector `x` for `key`, or NULL.
+.narr_lookup <- function(x, key) {
+  if (is.null(x) || !key %in% names(x)) NULL else unname(x[[key]])
 }
 
 .narr_check_flag <- function(x, arg) {

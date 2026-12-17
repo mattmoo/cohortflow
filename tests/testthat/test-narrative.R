@@ -258,3 +258,158 @@ test_that("count_by without a hierarchy errors as the table does", {
     class = "cohortflow_count_by_hierarchy"
   )
 })
+
+# -- leaving, stage_labels, leaving_labels, final_sentence ---------------------
+
+# Three pre-randomisation groups (a two-step category and two uncategorised
+# steps), no randomise() step.
+make_flow_narrative_stages <- function() {
+  dat <- mock_parallel_rct(n_participants = 200, seed = 1)
+  crit <- cf_criteria() |>
+    include(~ !is.na(age), label = "Age recorded", reason = "Age missing", category = "Age") |>
+    include(~ age >= 18, label = "Aged 18 or over", reason = "Under 18", category = "Age") |>
+    include(~ !is.na(consent_date), label = "Consented", reason = "Did not consent") |>
+    exclude(~ withdrew, label = "Withdrew consent")
+  apply_criteria(dat, crit, id = "participant_id")
+}
+
+test_that("the new arguments' defaults reproduce the current text", {
+  for (flow in list(make_flow_narrative_stages(), make_flow_narrative_example(),
+                    make_flow_randomise_multistep(), make_flow_no_exclusions())) {
+    expect_identical(
+      as_narrative(flow, leaving = "last", stage_labels = NULL, leaving_labels = NULL,
+                   final_sentence = TRUE),
+      as_narrative(flow)
+    )
+  }
+  expect_identical(
+    unclass(as_narrative(make_flow_narrative_stages()))[[1L]],
+    paste(
+      "Of 200 participants assessed for eligibility, 16 (8.0%) were excluded:",
+      "age missing (n = 10) and under 18 (n = 6).",
+      "A further 41 (22.3%) were excluded (did not consent).",
+      "A further 7 (4.9%) were excluded (withdrew consent), leaving 136.",
+      "The final cohort comprised 136 participants (68.0% of those assessed)."
+    )
+  )
+})
+
+test_that("leaving = 'all' ends every pre-randomisation sentence with the number left", {
+  flow <- make_flow_narrative_stages()
+  x <- as_narrative(flow, leaving = "all", style = "bullets")
+  lines <- strsplit(unclass(x), "\n", fixed = TRUE)[[1L]]
+  expect_length(lines, 4L)
+  left <- as.integer(sub(".*, leaving ([0-9]+)\\.$", "\\1", lines[1:3]))
+  tbl  <- as_attrition_tibble(flow)
+  groups <- cohortflow:::.consort_group_rows(tbl)
+  expected <- vapply(groups[2:4], function(g) {
+    g$row$n - cohortflow:::.consort_group_removal(g)$n_removed
+  }, numeric(1L))
+  expect_identical(left, as.integer(expected))
+  expect_identical(left, c(184L, 143L, 136L))
+  expect_false(grepl("leaving", lines[4L]))
+
+  # Only pre-randomisation sentences gain the clause.
+  y <- as_narrative(make_flow_narrative_example(), leaving = "all", style = "bullets")
+  y <- strsplit(unclass(y), "\n", fixed = TRUE)[[1L]]
+  expect_match(y[1L], ", leaving 184.", fixed = TRUE)
+  expect_match(y[2L], ", leaving 143.", fixed = TRUE)
+  expect_identical(
+    y[-(1:2)],
+    strsplit(unclass(as_narrative(make_flow_narrative_example(), style = "bullets")),
+             "\n", fixed = TRUE)[[1L]][-(1:2)]
+  )
+  expect_error(as_narrative(flow, leaving = "some"), class = "error")
+})
+
+test_that("stage_labels open the first and later sentences", {
+  flow <- make_flow_narrative_stages()
+  x <- as_narrative(flow, style = "bullets", stage_labels = c(
+    "Age" = "at electronic pre-screening",
+    "Withdrew consent" = "Of those remaining"
+  ))
+  lines <- strsplit(unclass(x), "\n", fixed = TRUE)[[1L]]
+  expect_match(lines[1L], paste0(
+    "^- Of 200 participants assessed for eligibility, at electronic pre-screening, ",
+    "16 \\(8\\.0%\\) were excluded"
+  ))
+  expect_match(lines[2L], "^- A further 41 \\(22\\.3%\\) were excluded")
+  expect_identical(lines[3L],
+                   "- Of those remaining, a further 7 (4.9%) were excluded (withdrew consent), leaving 136.")
+
+  # Keyed by step label with show_categories = FALSE.
+  y <- as_narrative(flow, show_categories = FALSE,
+                    stage_labels = c("Aged 18 or over" = "On age"))
+  expect_match(y, "On age, a further 6 (3.2%) were excluded (under 18).", fixed = TRUE)
+
+  # Not applied after randomisation.
+  z <- as_narrative(make_flow_narrative_example(),
+                    stage_labels = c("Consented" = "At consent"))
+  expect_match(z, "At consent, a further 41", fixed = TRUE)
+  expect_match(z, "After randomisation, 11 (14.9%) in Control", fixed = TRUE)
+})
+
+test_that("leaving_labels follow the count in a leaving clause", {
+  flow <- make_flow_narrative_stages()
+  labs <- c("Consented" = "who formed the consented cohort",
+            "Withdrew consent" = "who were eligible")
+  x <- as_narrative(flow, leaving = "all", leaving_labels = labs)
+  expect_match(x, "(did not consent), leaving 143 who formed the consented cohort.", fixed = TRUE)
+  expect_match(x, "(withdrew consent), leaving 136 who were eligible.", fixed = TRUE)
+  expect_match(x, "under 18 (n = 6), leaving 184.", fixed = TRUE)
+
+  # No effect on a sentence without a leaving clause.
+  y <- as_narrative(flow, leaving_labels = labs)
+  expect_no_match(y, "consented cohort", fixed = TRUE)
+  expect_match(y, "leaving 136 who were eligible.", fixed = TRUE)
+})
+
+test_that("final_sentence = FALSE leaves off the final-cohort sentence", {
+  flow <- make_flow_narrative_stages()
+  x <- as_narrative(flow, final_sentence = FALSE)
+  expect_no_match(x, "final cohort", fixed = TRUE)
+  expect_identical(
+    paste(unclass(x), "The final cohort comprised 136 participants (68.0% of those assessed)."),
+    unclass(as_narrative(flow))[[1L]]
+  )
+  expect_match(as_narrative(make_flow_narrative_example(), drop_randomise = TRUE,
+                            final_sentence = FALSE),
+               "leaving 122\\.$")
+})
+
+test_that("final_sentence = FALSE errors when the paragraph would not end with the final n", {
+  expect_error(as_narrative(make_flow_narrative_example(), final_sentence = FALSE),
+               "randomise\\(\\) step", class = "rlang_error")
+  expect_error(as_narrative(make_flow_no_exclusions(), final_sentence = FALSE),
+               "nobody is excluded", class = "rlang_error")
+  expect_error(as_narrative(make_flow_flat(), final_sentence = NA),
+               "`final_sentence` must be TRUE or FALSE")
+})
+
+test_that("stage_labels and leaving_labels are checked", {
+  flow <- make_flow_narrative_stages()
+  expect_error(as_narrative(flow, stage_labels = "x"), "`stage_labels` must be NULL or a named")
+  expect_error(as_narrative(flow, stage_labels = c(Age = NA_character_)), "`stage_labels`")
+  expect_error(as_narrative(flow, stage_labels = c(Age = "")), "`stage_labels`")
+  expect_error(as_narrative(flow, leaving_labels = c(Age = "a", Age = "b")), "`leaving_labels`")
+  expect_error(as_narrative(flow, leaving_labels = list(Age = "a")), "`leaving_labels`")
+})
+
+test_that("unknown label names warn and are ignored", {
+  flow <- make_flow_narrative_stages()
+  expect_warning(
+    x <- as_narrative(flow, stage_labels = c("Age" = "at screening", "Nope" = "x")),
+    "`stage_labels`.*\"Nope\""
+  )
+  expect_identical(x, as_narrative(flow, stage_labels = c("Age" = "at screening")))
+  expect_warning(as_narrative(flow, leaving_labels = c("Nope" = "x", "Nah" = "y")),
+                 "names in `leaving_labels`.*\"Nope\", \"Nah\"")
+  # A post-randomisation label is unknown unless randomisation is dropped.
+  ex <- make_flow_narrative_example()
+  expect_warning(as_narrative(ex, stage_labels = c("Lost" = "x")), "\"Lost\"")
+  expect_no_warning(as_narrative(ex, drop_randomise = TRUE, stage_labels = c("Lost" = "x")))
+  # A pre-randomisation step that removed nobody is known.
+  expect_no_warning(as_narrative(make_flow_no_exclusions(), stage_labels = stats::setNames(
+    "x", as_attrition_tibble(make_flow_no_exclusions())$label[2L]
+  )))
+})
