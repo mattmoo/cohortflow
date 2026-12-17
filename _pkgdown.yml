@@ -50,6 +50,7 @@ articles:
       - articles/attrition-tables
       - articles/consort-diagrams
       - articles/describing-exclusions
+      - articles/methods-paragraph
       - articles/staged-pipelines
   - title: Study designs
     navbar: Study designs

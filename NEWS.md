@@ -14,6 +14,13 @@
   paragraph already ends with the final count. Label names that match no
   category or step warn.
 
+## Documentation
+
+* New article "Writing the methods paragraph"
+  (`vignettes/articles/methods-paragraph.Rmd`) covers `as_narrative()`: how
+  the sentences are built, the formatting options, and naming each stage of
+  selection with the new arguments. "Get started" links to it.
+
 # cohortflow 0.0.0.9017
 
 ## Documentation

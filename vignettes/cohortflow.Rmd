@@ -202,6 +202,10 @@ edit into a draft. Set `unit` to the noun your study counts (for example
 as_narrative(flow, style = "bullets", unit = "people")
 ```
 
+The [Writing the methods paragraph](https://mattmoo.github.io/cohortflow/articles/methods-paragraph.html)
+article covers the rest of the options, including naming each stage of
+selection and the cohort it leaves.
+
 ## 8. Save the criteria
 
 A criteria pipeline can be written to YAML and read back, so the exact
