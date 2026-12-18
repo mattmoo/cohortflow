@@ -148,7 +148,9 @@ test_that("apply_criteria(hierarchy=) attributes group_include() losses top-down
   expect_equal(participant_row$n_fail, 0L)
   # If any clusters were removed, their participants must show up as
   # consequential losses (same count as removed clusters would remove >0
-  # participants collectively).
+  # participants collectively). The fixture does remove clusters (see
+  # test-table.R, "count_by counts units lost with their group"), so this
+  # branch runs.
   if (cluster_row$n_fail > 0L) {
     expect_gt(participant_row$n_consequential, 0L)
   }
@@ -194,6 +196,10 @@ level_counts <- function(flow, step, level) {
 
 test_that("expected rows with no cluster add no phantom cluster", {
   dat <- mock_cluster_rct(n_participants = 50, seed = 1)
+  # PX1 and PX2 are expected but absent from the data, so they are added as
+  # rows with every other column NA, including cluster_id. They are 2 extra
+  # participants who fail "Has cluster", but must not count as an extra
+  # (NA) cluster.
   exp <- data.frame(participant_id = c(dat$participant_id, "PX1", "PX2"))
   h   <- cf_hierarchy(participant = "participant_id", cluster = "cluster_id")
   crit <- cf_criteria() |>

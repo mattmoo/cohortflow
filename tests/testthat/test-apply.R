@@ -61,6 +61,9 @@ test_that("apply_criteria() aborts on a non-unique existing .cf_row_id", {
   expect_error(apply_criteria(d, crit), "missing", class = "rlang_error")
 })
 
+# The next three tests use a predicate that never removes a real group
+# (`n() >= 1` always passes, `n() > 10` never matches, `rep(TRUE, ...)` keeps
+# every row). So the only row removed is row 3, whose group key is NA.
 test_that("group_include removes rows with an NA group key", {
   d    <- tibble::tibble(id = 1:5, grp = c("a", "a", NA, "b", "b"))
   crit <- cf_criteria() |> group_include(by = "grp", ~ n() >= 1, label = "Any size")
@@ -93,6 +96,8 @@ test_that("apply_criteria() supports a composite (multi-column) id", {
   dat  <- suppressWarnings(mock_cohortflow(50, seed = 1))
   crit <- cf_criteria() |> include(~ eligible_screen, label = "Screening")
   flow <- apply_criteria(dat, crit, id = c("participant_id", "period"))
+  # A composite id becomes one key: its columns pasted together with "\r" as
+  # the separator (see .composite_key() in R/apply.R).
   expect_equal(
     flow$data$.cf_row_id,
     paste(dat$participant_id, dat$period, sep = "\r")
@@ -102,6 +107,8 @@ test_that("apply_criteria() supports a composite (multi-column) id", {
 test_that("apply_criteria() aborts on a duplicated composite id", {
   dat  <- suppressWarnings(mock_cohortflow(50, seed = 1))
   crit <- cf_criteria() |> include(~ eligible_screen, label = "Screening")
+  # Many participants share a cluster, and each cluster has one site, so
+  # (cluster_id, site_id) repeats across rows.
   expect_error(
     apply_criteria(dat, crit, id = c("cluster_id", "site_id")),
     "duplicate",
@@ -118,6 +125,8 @@ test_that("apply_criteria() aborts when any composite id column is NA", {
 test_that("grouped steps remove rows with an NA in any composite by column", {
   d <- tibble::tibble(id = 1:6, g1 = c("a", "a", "a", "b", "b", "b"),
                       g2 = c(1, 1, NA, 2, 2, 2))
+  # Each step type uses a predicate that keeps every real group (as in the
+  # single-column NA-key tests above), so only row 3 (g2 is NA) is removed.
   for (crit in list(
     cf_criteria() |> group_include(by = c("g1", "g2"), ~ n() >= 1, label = "gi"),
     cf_criteria() |> group_exclude(by = c("g1", "g2"), ~ n() > 10, label = "ge"),
@@ -159,6 +168,9 @@ test_that("exclude() step drops TRUE rows", {
   flow <- suppressMessages(apply_criteria(dat, crit))
 
   s2 <- flow$steps[[2]]
+  # Weak check: only that the step's counts add up. That the rows removed are
+  # the ones with withdrew = TRUE is checked in "exclude() keeps rows whose
+  # predicate is NA" below.
   expect_true(s2$n_fail >= 0)
   expect_equal(s2$n_in, s2$n_pass + s2$n_fail)
 })
@@ -170,7 +182,9 @@ test_that("group_include() removes all rows from failing groups", {
   flow <- suppressMessages(apply_criteria(dat, crit))
 
   surviving <- cohort(flow)
-  # All surviving clusters must have >= 50 rows in the ORIGINAL data
+  # All surviving clusters must have >= 50 rows in the ORIGINAL data. This is
+  # the right comparison because group_include() is the first step, so it
+  # sees the full data.
   orig_counts <- table(dat$cluster_id)
   surviving_clusters <- unique(surviving$cluster_id)
   expect_true(all(orig_counts[surviving_clusters] >= 50))
@@ -183,6 +197,8 @@ test_that("group_exclude() removes all rows from matching groups", {
   flow <- suppressMessages(apply_criteria(dat, crit))
 
   surviving <- cohort(flow)
+  # Excluding clusters with < 50 rows leaves only clusters with >= 50 rows
+  # (as above, the first step sees the original counts).
   orig_counts <- table(dat$cluster_id)
   surviving_clusters <- unique(surviving$cluster_id)
   expect_true(all(orig_counts[surviving_clusters] >= 50))
@@ -201,7 +217,8 @@ test_that("select_within() keeps only predicate-TRUE rows per group", {
   flow <- suppressMessages(apply_criteria(dat, crit))
   surviving <- cohort(flow)
 
-  # At most one row per cluster
+  # At most one row per cluster. This assumes no two rows in a cluster share
+  # the earliest consent_date in this seeded mock data; a tie would keep both.
   cluster_counts <- table(surviving$cluster_id)
   expect_true(all(cluster_counts <= 1))
 })
@@ -276,6 +293,8 @@ test_that("cohort(flag = TRUE) attributes to the first failing step only", {
     include(~ b, label = "B")
   flow    <- apply_criteria(dat, crit, id = "id")
   flagged <- cohort(flow, flag = TRUE)
+  # Row 3 fails both A and B; it is attributed to step 1 (A), where it was
+  # removed, not to step 2.
   expect_equal(flagged$cf_excluded_step, c(NA_integer_, 1L, 1L))
 })
 
@@ -316,6 +335,7 @@ test_that("cohort() + excluded() together account for all rows", {
 })
 
 test_that("excluded() returns empty tibble when nothing excluded", {
+  # Supplying .cf_row_id up front avoids the "sequential row id" message.
   dat <- tibble::tibble(x = 1:5, .cf_row_id = 1:5)
   crit <- cf_criteria() |> include(~ x > 0, label = "All positive")
   flow <- apply_criteria(dat, crit)
@@ -330,6 +350,40 @@ test_that("print.cf_flow() produces output", {
   flow <- suppressMessages(apply_criteria(dat, crit))
   expect_output(print(flow), "Cohort flow")
   expect_output(print(flow), "Screening")
+})
+
+test_that("print.cf_flow() shows every step type with its by, arms and category", {
+  dat  <- mock_cluster_rct(n_clusters = 6, n_participants = 120, seed = 1)
+  crit <- cf_criteria() |>
+    include(~ !is.na(age), label = "Age recorded", category = "Valid age") |>
+    group_include(by = "cluster_id", ~ n() >= 5, label = "Cluster size") |>
+    group_exclude(by = "cluster_id", ~ all(withdrew), label = "Cluster withdrew") |>
+    select_within(by = "cluster_id", ~ seq_along(age) <= 10, label = "First ten") |>
+    randomise(by = "cluster_id", arms = "arm") |>
+    exclude(~ withdrew, label = "Withdrew")
+  flow <- apply_criteria(dat, crit, id = "participant_id")
+  out  <- paste(utils::capture.output(res <- withVisible(print(flow))), collapse = "\n")
+
+  expect_false(res$visible)
+  expect_identical(res$value, flow)
+  expect_match(out, "[-] Withdrew\n", fixed = TRUE)
+  expect_match(out, sprintf("(6 steps | %d -> %d rows | %d excluded)", nrow(dat),
+                            nrow(cohort(flow)), nrow(dat) - nrow(cohort(flow))), fixed = TRUE)
+  expect_match(out, "[+] Age recorded {Valid age}", fixed = TRUE)
+  expect_match(out, "[+] Cluster size by cluster_id", fixed = TRUE)
+  expect_match(out, "[-] Cluster withdrew by cluster_id", fixed = TRUE)
+  expect_match(out, "[>] First ten by cluster_id", fixed = TRUE)
+  expect_match(out, "[R] Randomised by cluster_id arms arm", fixed = TRUE)
+  # Each step's counts line agrees with its step record.
+  s4 <- flow$steps[[4]]
+  expect_match(out, sprintf("n_in: %d  kept: %d  removed: %d", s4$n_in, s4$n_pass, s4$n_fail),
+               fixed = TRUE)
+})
+
+test_that("print.cf_flow() uses the singular for a one-step flow", {
+  d <- tibble::tibble(id = 1:3, x = c(1, -1, 1))
+  flow <- apply_criteria(d, cf_criteria() |> include(~ x > 0, label = "pos"), id = "id")
+  expect_output(print(flow), "(1 step | 3 -> 2 rows | 1 excluded)", fixed = TRUE)
 })
 
 test_that("multiple step types work together in one pipeline", {
@@ -443,9 +497,14 @@ test_that(".data works in select_within()", {
 
 test_that(".data / .env resolve a column shadowed by a local variable", {
   dat <- mock_parallel_rct(n_participants = 60, seed = 1)
+  # A local `age` shadows the data column. `.data$age` must still read the
+  # column, and `.env$age` must read the local 999.
   age <- 999
   col <- apply_criteria(dat, cf_criteria() |> include(~ .data$age >= 18, label = "a"), id = "participant_id")
   expect_identical(nrow(cohort(col)), sum(dat$age >= 18, na.rm = TRUE))
+  # `.env$age >= 18` is a single TRUE (999 >= 18), recycled to one value per
+  # row, so every row passes. If `.env$age` resolved to the column instead,
+  # rows under 18 or with missing age would be removed.
   loc <- apply_criteria(dat, cf_criteria() |> include(~ rep(.env$age >= 18, length(.data$age)), label = "a"),
                         id = "participant_id")
   expect_identical(nrow(cohort(loc)), nrow(dat))

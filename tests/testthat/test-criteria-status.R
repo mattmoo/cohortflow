@@ -4,7 +4,10 @@
 # Criterion columns of a criteria_status() tibble, as a plain logical matrix.
 status_crit <- function(st, n_lead) unname(as.matrix(st[, -seq_len(n_lead), drop = FALSE]))
 
-# The cascade's expected cumulative matrix, from cohort(flag = TRUE).
+# The cascade's expected cumulative matrix, from cohort(flag = TRUE). For a
+# row removed at step e, the column for step k is TRUE before e (k < e), FALSE
+# at e and NA after it (the row never reached step k). Rows never removed
+# (e is NA) are TRUE throughout.
 expected_cumulative <- function(flow, steps = seq_along(flow$steps)) {
   e <- cohort(flow, flag = TRUE)$cf_excluded_step
   out <- outer(e, steps, function(e, k) ifelse(is.na(e) | k < e, TRUE, ifelse(k == e, FALSE, NA)))
@@ -114,8 +117,23 @@ test_that("independent: group_include is evaluated on the full data", {
   expect_type(col, "logical")
   expect_length(col, nrow(f$data))
   expect_identical(is.na(col), is.na(f$data$cluster_id))
+  # Each row's cluster size in the full data (not the cohort reaching this
+  # step). Independent mode must test `n() >= 15` against this.
   cluster_n <- stats::ave(rep(1L, nrow(f$data)), f$data$cluster_id, FUN = length)
   expect_identical(col, cluster_n >= 15)
+})
+
+test_that("independent: group_exclude is the negated group predicate, NA with no group", {
+  # Group a: everyone withdrew, so it is excluded. Groups b and c are kept.
+  # Row 6 has no group.
+  d <- tibble::tibble(id = 1:6, grp = c("a", "a", "b", "b", "c", NA),
+                      w = c(TRUE, TRUE, TRUE, FALSE, FALSE, FALSE))
+  f <- apply_criteria(d, cf_criteria() |> group_exclude(by = "grp", ~ all(w), label = "All withdrew"),
+                      id = "id")
+  col <- criteria_status(f, mode = "independent")[["All withdrew"]]
+  expect_identical(col, c(FALSE, FALSE, TRUE, TRUE, TRUE, NA))
+  # Cumulative mode agrees except for row 6, which the cascade removes.
+  expect_identical(criteria_status(f)[["All withdrew"]], c(FALSE, FALSE, TRUE, TRUE, TRUE, FALSE))
 })
 
 test_that("independent: select_within reports NA for rows with no group", {
@@ -212,6 +230,8 @@ test_that("as = 'matrix' returns a logical matrix keyed by the row id", {
   dat  <- mock_crossover(n_participants = 10, seed = 1)
   comp <- apply_criteria(dat, cf_criteria() |> exclude(~ withdrew, label = "Withdrew"),
                          id = c("participant_id", "period"))
+  # A composite id's row names join its columns with "|" (internally they
+  # are joined with "\r", which is not readable).
   expect_identical(rownames(criteria_status(comp, as = "matrix")),
                    paste(dat$participant_id, dat$period, sep = "|"))
 

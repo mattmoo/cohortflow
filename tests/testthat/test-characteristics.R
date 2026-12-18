@@ -105,10 +105,13 @@ test_that("missing row: ifany drops it when no step has NA, always keeps it, nev
 
 test_that("an empty column gives NA statistics and zero counts", {
   dat  <- mock_parallel_rct(n_participants = 50, seed = 2)
+  # `age > 1000` removes everyone, so every column is empty at step 1.
   crit <- cf_criteria() |> include(~ age > 1000, label = "Nobody")
   f    <- apply_criteria(dat, crit, id = "participant_id")
   tbl  <- as_characteristics_tibble(f, vars = c("age", "sex", "withdrew"), missing = "always")
   at1  <- tbl[tbl$step == 1L, ]
+  # Mean (SD) of nothing is NA; counts are 0; percentages of 0 rows are NA, so
+  # categorical cells show a bare "0".
   expect_true(all(at1$n == 0L))
   expect_true(is.na(at1$stat[at1$level %in% "Mean (SD)"]))
   expect_true(all(at1$count[at1$variable != "age"] == 0L))
@@ -121,6 +124,7 @@ test_that("a single observation shows an em dash for the undefined SD", {
   crit <- cf_criteria() |> include(~ participant_id == "P0001", label = "One")
   f    <- apply_criteria(dat, crit, id = "participant_id")
   tbl  <- as_characteristics_tibble(f, vars = "age", steps = 1)
+  # sd() of one value is NA, which displays as an em dash (\u2014) in brackets.
   expect_match(tbl$stat[tbl$level == "Mean (SD)"], "\\(\u2014\\)$")
 })
 
@@ -146,6 +150,7 @@ test_that("step selection errors are clear", {
 
 test_that("randomise() steps are dropped by default but kept when named", {
   f   <- make_flow_randomise()
+  # Step number of the flow's randomise() step.
   rnd <- .step_numbers(f)[vapply(f$steps, function(s) s$type, character(1L)) == "randomise"]
   expect_false(rnd %in% as_characteristics_tibble(f, vars = "age")$step)
   expect_true(rnd %in% as_characteristics_tibble(f, vars = "age", drop_randomise = FALSE)$step)
@@ -188,6 +193,8 @@ test_that("excluded = TRUE describes the rows removed at each step", {
 
 test_that("level summarises one row per complete unit and counts units", {
   f   <- make_flow_hierarchy()
+  # Step 3 is the group_include() that removes small clusters, so the cluster
+  # count differs between steps 0 and 3. `arm` is constant within a cluster.
   tbl <- as_characteristics_tibble(f, vars = "arm", level = "cluster", steps = c(0, 3))
   n_clusters <- length(unique(f$data$cluster_id))
   expect_equal(tbl$n[tbl$step == 0L][[1L]], n_clusters)
@@ -299,6 +306,9 @@ test_that("stack_cohorts() at a level keeps the key and unit-constant columns on
 test_that("display frame has a bold variable row, indented levels, inline logicals", {
   f   <- make_flow_chars()
   tbl <- as_characteristics_tibble(f, vars = c("age", "withdrew"), steps = c(0, 4))
+  # Columns s1 and s2 hold the stats for steps 0 and 4. Rows: the age heading
+  # (blank cells), Mean (SD), Missing, then withdrew on one row with its stat
+  # inline. Nobody who withdrew survives to step 4.
   d   <- .characteristics_display(tbl, var_labels = c(withdrew = "Withdrew"))
   expect_identical(d$row_type, c("variable", "level", "level", "variable"))
   expect_identical(d$df$label, c("age", "Mean (SD)", "Missing", "Withdrew"))
@@ -323,6 +333,8 @@ test_that("flextable backend renders", {
   f  <- make_flow_chars()
   ft <- as_characteristics_table(f, vars = c("age", "sex", "withdrew"))
   expect_s3_class(ft, "flextable")
+  # Body rows: age (heading, Mean (SD), Missing) = 3; sex (heading, F, M, O) = 4;
+  # withdrew (one inline row) = 1.
   expect_equal(nrow(ft$body$dataset), 2L + 3L + 1L + 1L + 1L)
   html <- paste(as.character(flextable::htmltools_value(ft)), collapse = "")
   expect_match(html, "Characteristic", fixed = TRUE)
@@ -334,6 +346,7 @@ test_that("gt backend renders", {
   f <- make_flow_chars()
   g <- as_characteristics_table(f, vars = c("age", "sex"), backend = "gt", excluded = TRUE)
   expect_s3_class(g, "gt_tbl")
+  # One label column plus steps 1-4 (excluded mode has no step 0).
   expect_equal(ncol(g[["_data"]]), 1L + 4L)
 })
 
@@ -350,6 +363,7 @@ test_that("huxtable backend renders", {
 
 test_that("renderers report a missing backend package", {
   f <- make_flow_chars()
+  # Pretend no backend package is installed, whatever is installed locally.
   local_mocked_bindings(.has_namespace = function(pkg) FALSE)
   expect_error(as_characteristics_table(f, vars = "age"), "flextable")
   expect_error(as_characteristics_table(f, vars = "age", backend = "gt"), "gt")

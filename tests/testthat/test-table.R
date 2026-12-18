@@ -391,6 +391,8 @@ test_that("zero-row flows give an NA final percentage and no NaN in the display"
   expect_true(is.na(out$pct_removed[out$row_type == "final"]))
   expect_false(any(is.nan(out$pct_removed)))
 
+  # The display frame shared by all three backends (the four strings are the
+  # column headings).
   disp <- cohortflow:::.attrition_display(out, "Criterion", "N", "Removed", "% removed")$df
   expect_false(any(grepl("NaN|NA%", disp$pct_removed)))
   expect_true(is.na(disp$pct_removed[out$row_type == "final"]))
@@ -449,6 +451,8 @@ test_that("branch values that clash with standard column names abort", {
   d  <- tibble::tibble(x = 1:4, arm = c("n", "A", "n", "A"))
   fl <- suppressMessages(apply_criteria(d, cf_criteria() |> include(~ x > 0, label = "pos")))
   expect_error(as_attrition_tibble(fl, branch_by = "arm"), "clash", class = "rlang_error")
+  # `expect_error(..., NA)` asserts there is NO error. `x` has no NA values, so
+  # branch_na_label = "label" is never used as a column name and cannot clash.
   expect_error(
     as_attrition_tibble(fl, branch_by = "x", branch_na_label = "label"),
     NA
@@ -489,6 +493,8 @@ test_that("count_by counts units lost with their group as removed", {
   flow <- make_flow_hierarchy()   # has a group_include() by cluster
   out  <- as_attrition_tibble(flow, count_by = "participant")
   grp  <- out[out$label == "Cluster size >= 15", ]
+  # Step 3 is that group_include(). Participants in a removed cluster are
+  # recorded as consequential losses (n_consequential), not as n_fail.
   hc   <- flow$steps[[3]]$hierarchy_counts
   hc   <- hc[hc$level == "participant", ]
   expect_equal(grp$n_removed, hc$n_consequential + hc$n_fail)
@@ -529,6 +535,16 @@ test_that("count_by errors, with the fix, when the flow has no hierarchy or no s
     as_attrition_tibble(make_flow_crossover(), count_by = "nonexistent"),
     "is not a level of the flow's hierarchy", class = "cohortflow_count_by_hierarchy"
   )
+})
+
+test_that("count_by on a flow without per-level counts says how to fix it", {
+  # Flows saved by older versions have a hierarchy but no hierarchy_counts.
+  flow <- make_flow_hierarchy()
+  for (i in seq_along(flow$steps)) flow$steps[[i]]$hierarchy_counts <- NULL
+  err <- expect_error(as_attrition_tibble(flow, count_by = "participant"),
+                      class = "cohortflow_count_by_hierarchy")
+  expect_match(conditionMessage(err), "needs per-level counts", fixed = TRUE)
+  expect_match(conditionMessage(err), "Re-run `apply_criteria()` with `hierarchy = `", fixed = TRUE)
 })
 
 test_that("linear table has no branch columns when branch_by is NULL", {
@@ -897,6 +913,7 @@ test_that("group_x_label / group_y_label prefix the grid headings", {
     group_x = "site_id", group_y = "period",
     group_x_label = "Site", group_y_label = "Period"
   )
+  # Smoke test only: the headings themselves are not checked.
   expect_s3_class(ft, "flextable")
 })
 
@@ -932,6 +949,14 @@ test_that("shade = 'n_removed' produces valid hex colours", {
   non_na <- cols[!is.na(cols)]
   expect_true(length(non_na) > 0L)
   expect_true(all(grepl("^#[0-9A-Fa-f]{6}$", non_na)))
+})
+
+test_that("shade gives the low palette colour when every value is the same", {
+  # Nothing is removed, so the only shadeable value is a single 0: the range
+  # is zero and the scale cannot be stretched.
+  tbl  <- as_attrition_tibble(make_flow_no_exclusions())
+  cols <- cohortflow:::.attrition_shade_colours(tbl, "pct_removed", NULL, c("#FFFFFF", "#F8696B"))
+  expect_identical(cols, c(NA, "#FFFFFF", NA))
 })
 
 test_that("shade rejects invalid string values", {
@@ -1083,6 +1108,8 @@ test_that("as_attrition_tibble(levels=) group_include step shows n_consequential
   participant_rows <- out[out$level == "participant" & out$row_type == "step", ]
   cluster_step_label <- "Cluster size >= 15"
   conseq <- participant_rows$n_consequential[participant_rows$label == cluster_step_label]
+  # Weak check: only that the value is present-or-NA and not negative. The
+  # exact count is checked in "count_by counts units lost with their group".
   expect_true(is.na(conseq) || conseq >= 0L)
 })
 

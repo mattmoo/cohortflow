@@ -72,6 +72,8 @@ test_that("cohort(at) keeps original order; excluded(at) is in step order", {
 
 test_that("label and category lookup resolve to step numbers", {
   f <- make_flow_categorised()
+  # A step label resolves to that step. A category resolves to its last step:
+  # "Valid age" is steps 1-2 and "Consent" is steps 4-5.
   expect_identical(cohort(f, at = "Adults only"), cohort(f, at = 2))
   expect_identical(excluded(f, at = "Adults only"), excluded(f, at = 2))
   expect_identical(cohort(f, at = "Consent"), cohort(f, at = 5))
@@ -222,6 +224,8 @@ test_that("continue_criteria() carries the recorded id forward", {
 
 test_that("flows without a recorded id (older objects) still work", {
   f   <- make_flow_parallel_rct()
+  # Mimic a flow saved by a version that predates the `id` element: rebuild it
+  # with only the four original elements.
   old <- new_cf_flow(f$data, f$criteria, f$steps, f$hierarchy)
   old <- structure(unclass(old)[c("data", "criteria", "steps", "hierarchy")], class = "cf_flow")
   expect_null(old[["id"]])

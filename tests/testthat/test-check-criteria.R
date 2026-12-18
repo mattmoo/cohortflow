@@ -148,6 +148,9 @@ test_that("continue_criteria() without the needed join fails up front", {
 test_that("check_criteria() and apply_criteria() agree on pronouns, n(), locals and pkg::fn", {
   dat <- mock_cluster_rct(n_participants = 80, seed = 1)
   min_age <- 18
+  # One step per construct check_criteria() must not flag. The exclude() step
+  # is always FALSE (isTRUE(FALSE) is FALSE); it is there to use pkg::fn.
+  # select_within() keeps the oldest row per cluster.
   crit <- cf_criteria() |>
     include(~ .data$age >= .env$min_age, label = "Adults (pronouns)") |>
     include(~ age >= min_age, label = "Adults (local)") |>

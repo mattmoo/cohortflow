@@ -161,3 +161,49 @@ test_that("print.cf_criteria() displays randomise steps without error", {
   expect_output(print(crit), "Randomised")
   expect_output(print(crit), "arms: arm")
 })
+
+test_that("print.cf_criteria() shows each step type's symbol, by and category", {
+  crit <- cf_criteria() |>
+    include(~ !is.na(age), label = "Age recorded", category = "Valid age") |>
+    group_include(by = "cluster_id", ~ n() >= 5, label = "Cluster size") |>
+    group_exclude(by = c("cluster_id", "period"), ~ all(withdrew), label = "Cluster withdrew") |>
+    select_within(by = "cluster_id", ~ seq_along(age) <= 10, label = "First ten") |>
+    randomise(by = "cluster_id", arms = "arm")
+  out <- paste(utils::capture.output(res <- withVisible(print(crit))), collapse = "\n")
+
+  expect_false(res$visible)
+  expect_match(out, "(5 steps)", fixed = TRUE)
+  # [type symbol][predicate kind: ~ formula, f function, - none]
+  expect_match(out, "[+][~] (include) {Valid age} Age recorded", fixed = TRUE)
+  expect_match(out, "[+][~] (group_include) [by: cluster_id] Cluster size", fixed = TRUE)
+  expect_match(out, "[-][~] (group_exclude) [by: cluster_id, period] Cluster withdrew", fixed = TRUE)
+  expect_match(out, "[>][~] (select_within) [by: cluster_id] First ten", fixed = TRUE)
+  expect_match(out, "[R][-] (randomise) [by: cluster_id] [arms: arm] Randomised", fixed = TRUE)
+  expect_output(print(cf_criteria() |> include(~ x, label = "One")), "(1 step)", fixed = TRUE)
+})
+
+test_that("format.cf_criteria() counts steps", {
+  expect_identical(format(cf_criteria()), "<cf_criteria: 0 steps>")
+  expect_identical(format(cf_criteria() |> include(~ x, "a")), "<cf_criteria: 1 step>")
+})
+
+test_that("c() rejects arguments that are not cf_criteria", {
+  crit <- cf_criteria() |> include(~ x > 0, label = "Positive")
+  expect_error(c(crit, list(1)), "All arguments to `c()` must be `cf_criteria` objects",
+               fixed = TRUE)
+})
+
+test_that("builders accept NULL as the pipeline and reject anything else", {
+  # NULL starts a new pipeline, so cf_criteria() can be left out.
+  from_null <- include(NULL, ~ age >= 18, label = "Adults")
+  expect_s3_class(from_null, "cf_criteria")
+  expect_equal(from_null$steps[[1]]$label, "Adults")
+
+  msg <- "First argument must be a `cf_criteria` object or NULL"
+  expect_error(include(list(), ~ age >= 18, label = "Adults"), msg, fixed = TRUE)
+  expect_error(exclude(data.frame(), ~ withdrew, label = "W"), msg, fixed = TRUE)
+  expect_error(group_include("x", by = "g", ~ n() > 1, label = "G"), msg, fixed = TRUE)
+  expect_error(group_exclude(1, by = "g", ~ n() > 1, label = "G"), msg, fixed = TRUE)
+  expect_error(select_within(list(), by = "g", ~ TRUE, label = "S"), msg, fixed = TRUE)
+  expect_error(randomise(list(), by = "g", arms = "arm"), msg, fixed = TRUE)
+})

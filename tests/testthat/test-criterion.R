@@ -199,6 +199,7 @@ test_that("format.cf_criterion() works for select_within", {
     by    = "participant_id"
   )
   s <- format(crit)
+  # ">" is the type symbol format() uses for select_within steps.
   expect_true(grepl(">", s))
 })
 
@@ -357,6 +358,9 @@ test_that("evaluation errors interpolate the real values", {
 })
 
 test_that("no error message carries unrendered cli markup", {
+  # Each call below must error. Its message must not contain cli markup that
+  # was left uninterpolated, such as "{.arg x}" or "{nrow(data)}". That
+  # happens when a cli-style template reaches rlang::abort() unformatted.
   d <- data.frame(grp = c("a", "a", "b"), x = 1:3)
   calls <- list(
     quote(cf_criterion("x", label = "a")),
@@ -417,6 +421,7 @@ test_that("a row-wise predicate in a group step gets a package-level message", {
                "Group criterion \"Adults out\" must return one value per group", fixed = TRUE)
   err <- tryCatch(cohortflow:::eval_group_criterion(inc, d), error = identity)
   expect_match(conditionMessage(err), "n(), mean(), any(), all()", fixed = TRUE)
+  # The original dplyr error is kept as the parent, not discarded.
   expect_false(is.null(err$parent))
 })
 
