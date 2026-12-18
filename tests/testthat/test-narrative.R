@@ -111,6 +111,8 @@ test_that("arguments are checked", {
 
 test_that("show_categories = FALSE gives one sentence per step", {
   flow <- make_flow_categorised()
+  # Sentences are counted as ". " separators + 1. The check is only that the
+  # per-step version has more sentences than the per-category one.
   n_sentences <- function(x) length(gregexpr("\\. ", unclass(x))[[1L]]) + 1L
   expect_gt(n_sentences(as_narrative(flow, show_categories = FALSE)),
             n_sentences(as_narrative(flow)))
@@ -208,6 +210,8 @@ test_that("arm counts match the CONSORT diagram", {
   layout <- attr(as_consort_diagram(flow), "consort_layout")
   boxes  <- layout$branch_boxes
 
+  # Arm heading boxes have ids ending "_label" and read "<arm>\n(n=<N>)".
+  # The narrative should say "<arm> (n = <N>)" for each.
   arm_labels <- boxes$label[grepl("_label$", boxes$id)]
   for (lbl in arm_labels) {
     parts <- strsplit(lbl, "\n", fixed = TRUE)[[1L]]
@@ -234,6 +238,9 @@ test_that("arm counts match the CONSORT diagram", {
 # -- Agreement with the attrition tibble ---------------------------------------
 
 test_that("numbers agree with as_attrition_tibble()", {
+  # Every integer in the paragraph, in order, should be: the number assessed;
+  # each removal count; the final n in "leaving N"; and the final n again in
+  # the closing "final cohort comprised N" sentence.
   for (flow in list(make_flow_categorised(), make_flow_flat())) {
     tbl  <- as_attrition_tibble(flow)
     ints <- narrative_ints(as_narrative(flow))
@@ -250,6 +257,31 @@ test_that("count_by counts units and agrees with as_attrition_tibble(count_by = 
   expect_identical(ints, c(tbl$n[1L], attrition_removal_ints(tbl), final_n, final_n))
   expect_identical(tbl$n[1L], length(unique(flow$data$participant_id)))
   expect_false(identical(narrative_ints(as_narrative(flow))[1L], tbl$n[1L]))
+})
+
+test_that("count_by with a randomise() step counts each arm's units as the diagram does", {
+  dat  <- mock_cluster_rct(n_clusters = 8, n_participants = 200, seed = 1)
+  crit <- cf_criteria() |>
+    include(~ !is.na(age), label = "Age recorded", reason = "Age missing") |>
+    randomise(by = "cluster_id", arms = "arm") |>
+    exclude(~ withdrew, label = "Withdrew after allocation")
+  flow <- apply_criteria(dat, crit, id = "participant_id",
+                         hierarchy = cf_hierarchy(participant = "participant_id",
+                                                  cluster = "cluster_id"))
+  x <- as_narrative(flow, count_by = "cluster")
+
+  # The first number is the clusters assessed, not the participants.
+  expect_identical(narrative_ints(x)[1L], dplyr::n_distinct(stats::na.omit(dat$cluster_id)))
+  # Each arm's "<arm> (n = <N>)" matches the arm heading box of a diagram
+  # counted the same way (heading boxes read "<arm>\n(n=<N>)").
+  boxes <- attr(as_consort_diagram(flow, count_by = "cluster"), "consort_layout")$branch_boxes
+  for (lbl in boxes$label[grepl("_label$", boxes$id)]) {
+    parts <- strsplit(lbl, "\n", fixed = TRUE)[[1L]]
+    expect_match(x, sprintf("%s (n = %s)", parts[1L], sub("^\\(n=(.*)\\)$", "\\1", parts[2L])),
+                 fixed = TRUE)
+  }
+  # participant_id is the row id, so counting participants changes nothing.
+  expect_identical(as_narrative(flow, count_by = "participant"), as_narrative(flow))
 })
 
 test_that("count_by without a hierarchy errors as the table does", {

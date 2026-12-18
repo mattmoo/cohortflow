@@ -83,10 +83,9 @@ test_that("import_criteria() errors if neither path nor text is supplied", {
   expect_error(import_criteria(), class = "rlang_error")
 })
 
-test_that("export_criteria() stores function-based criteria as 'function' kind", {
-  # Use a formula instead of an anonymous function to avoid the
-  # closure-capture warning (anonymous functions defined in the test
-  # environment capture that environment).
+test_that("export_criteria() stores formula criteria as 'formula' kind", {
+  # Function predicates (kind: function) are covered by the round-trip test
+  # below; this one checks the formula kind.
   crit <- cf_criteria() |>
     include(~ !is.na(consent_date), label = "Consent recorded")
   yml  <- export_criteria(crit)
@@ -98,6 +97,8 @@ test_that("export/import round-trips a function predicate via body deparse", {
   fn   <- function(d) !is.na(d$consent_date)
   crit <- cf_criteria() |> include(fn, label = "Has consent")
 
+  # fn is defined inside the test, so its enclosing environment is not empty
+  # and export warns that it is not saved; the warning is not under test.
   yml   <- suppressWarnings(export_criteria(crit))
   expect_true(grepl("kind: function", yml))
 
@@ -138,6 +139,27 @@ test_that("import_criteria() still reads the legacy fn_args format", {
   expect_warning(crit <- import_criteria(text = yml), class = "cohortflow_legacy_yaml")
   res  <- cohortflow:::eval_criterion(crit$steps[[1]], data.frame(age = c(1, NA)))
   expect_equal(res, c(TRUE, FALSE))
+})
+
+test_that("a legacy fn_args file read from a path names that path in the upgrade hint", {
+  path <- withr::local_tempfile(fileext = ".yaml")
+  # An empty `fn_args` falls back to a single argument named `d`.
+  writeLines(c(
+    "cohortflow_criteria:",
+    "  version: 1",
+    "  steps:",
+    "  - label: Adults",
+    "    type: include",
+    "    kind: function",
+    "    expr: d$age >= 18",
+    "    fn_args: ''"
+  ), path)
+  w <- expect_warning(crit <- import_criteria(path), class = "cohortflow_legacy_yaml")
+  expect_match(conditionMessage(w),
+               sprintf("export_criteria(import_criteria(\"%s\"), \"%s\")", path, path), fixed = TRUE)
+  expect_identical(names(formals(crit$steps[[1]]$predicate)), "d")
+  res <- cohortflow:::eval_criterion(crit$steps[[1]], data.frame(age = c(10, 30)))
+  expect_equal(res, c(FALSE, TRUE))
 })
 
 test_that("export_criteria() warns when function captures non-empty closure", {

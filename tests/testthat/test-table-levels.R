@@ -13,9 +13,10 @@ test_that("levels renders one column block per level", {
 
   ft <- as_attrition_table(flow, levels = c("participant", "cluster"))
   expect_s3_class(ft, "flextable")
-  # criterion + 3 columns per level (no group-level criteria beyond the
-  # group_include() step already baked into make_flow_hierarchy(), which
-  # does populate n_consequential -- so this table has a 4th column too)
+  # One criterion column, then per level: n, removed and % removed, plus a
+  # 4th "consequential" column when that level has consequential losses.
+  # make_flow_hierarchy()'s group_include() gives the participant level
+  # consequential losses. Either layout is accepted here.
   n_cols <- flextable::ncol_keys(ft)
   expect_true(n_cols %in% c(1L + 3L * 2L, 1L + 4L * 2L))
 })
@@ -186,6 +187,36 @@ test_that("level_labels mismatches abort with a message naming the problem", {
   )
 })
 
+test_that("named level_labels must cover every level shown", {
+  flow <- make_flow_hierarchy()
+  expect_error(
+    as_attrition_table(flow, levels = c("participant", "cluster"),
+                       level_labels = c(participant = "P")),
+    "`level_labels` is missing an entry for level(s): cluster.", fixed = TRUE
+  )
+})
+
+test_that("more than three levels gives a message about table width", {
+  skip_if_not_installed("gt")
+  dat <- mock_stepped_wedge(n_clusters = 4, n_participants = 40, n_periods = 3, seed = 1)
+  h <- cf_hierarchy(event = "event_id", participant = "participant_id",
+                    cluster_period = c("cluster_id", "period"), cluster = "cluster_id")
+  flow <- apply_criteria(dat, cf_criteria() |> include(~ !is.na(age), label = "Age recorded"),
+                         id = "event_id", hierarchy = h)
+  # 1 criterion column + 3 per level = 13 columns for 4 levels.
+  expect_message(as_attrition_table(flow, levels = NULL, backend = "gt"),
+                 "rendering 4 hierarchy levels produces a wide table (13 columns)", fixed = TRUE)
+  expect_no_message(as_attrition_table(flow, levels = c("participant", "cluster"), backend = "gt"))
+})
+
+test_that("levels on a flow without per-level counts says how to fix it", {
+  # Flows saved by older versions have a hierarchy but no hierarchy_counts.
+  flow <- make_flow_hierarchy()
+  for (i in seq_along(flow$steps)) flow$steps[[i]]$hierarchy_counts <- NULL
+  expect_error(as_attrition_tibble(flow, levels = NULL),
+               "`flow` has no per-level attrition counts", fixed = TRUE)
+})
+
 test_that("levels naming an unknown hierarchy level aborts with the offending name", {
   flow <- make_flow_hierarchy()
   expect_error(
@@ -200,5 +231,6 @@ test_that("shade is computed per level", {
   flow <- make_flow_hierarchy()
   gt_tbl <- as_attrition_table(flow, levels = c("participant", "cluster"),
                                shade = "pct_removed", backend = "gt")
+  # Smoke test only: the shading colours are not checked.
   expect_s3_class(gt_tbl, "gt_tbl")
 })

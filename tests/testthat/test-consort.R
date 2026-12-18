@@ -101,6 +101,8 @@ test_that("as_consort_diagram() accepts custom fill and border colours", {
     border_colour = "#222222"
   )
 
+  # Smoke test only: checks that the call succeeds, not that the colours are
+  # used.
   expect_s3_class(d, "consort_diagram")
 })
 
@@ -112,6 +114,7 @@ test_that("print.consort_diagram() returns the diagram invisibly", {
   flow <- make_flow_categorised()
   d    <- as_consort_diagram(flow)
 
+  # Print to a null PDF device (no file is written) so no plot window opens.
   grDevices::pdf(NULL)
   on.exit(grDevices::dev.off(), add = TRUE)
 
@@ -158,7 +161,8 @@ test_that("wrap_width = NULL preserves unwrapped labels", {
   flow <- make_flow_categorised()
   d <- as_consort_diagram(flow, wrap_width = NULL)
 
-  # Labels should not have extra newlines from wrapping
+  # Labels should not have extra newlines from wrapping. Note: this only
+  # checks that every box keeps its "(n=" count; it does not count lines.
   main_labels <- consort_layout(d)$main_boxes$label
   expect_true(all(grepl("\\(n=", main_labels)))
 })
@@ -172,7 +176,8 @@ test_that("wrap_width produces wrapped labels with more lines", {
   unwrapped_heights <- consort_layout(d_unwrapped)$main_boxes$h
   wrapped_heights <- consort_layout(d_wrapped)$main_boxes$h
 
-  # At least one box should be taller when wrapped
+  # At least one box should be taller when wrapped. Note: `>=` also passes if
+  # wrapping changed nothing.
   expect_true(any(wrapped_heights >= unwrapped_heights))
 })
 
@@ -210,7 +215,7 @@ test_that("xlim is based on actual box extents, not fixed [0, 1]", {
   flow <- make_flow_categorised()
   d <- as_consort_diagram(flow)
 
-  # Get the x limits from the plot
+  # The x range the plot's data covers; this sets the right-hand limit.
   xlim <- ggplot2::layer_scales(d)$x$range$range
 
   # The right limit should be close to the rightmost box edge, not 1.0
@@ -313,6 +318,42 @@ test_that("count_by counts the trunk at the hierarchy level, without branch_by",
   expect_identical(consort_layout(d2)$main_boxes$label, main$label)
 })
 
+test_that("stage_by and stage_label_by error when the column is not found", {
+  flow <- make_flow_crossover()
+  expect_error(
+    as_consort_diagram(flow, branch_by = "sequence", stage_by = "nope"),
+    "Column `nope` not found in surviving cohort", fixed = TRUE
+  )
+  expect_error(
+    as_consort_diagram(flow, branch_by = "sequence", stage_by = "period", stage_label_by = "nope"),
+    "Column `nope` not found in surviving cohort", fixed = TRUE
+  )
+})
+
+test_that("a single branch is joined by a trunk line with no crossbar", {
+  d <- tibble::tibble(id = 1:4, x = 1:4, arm = "A")
+  # branch_by with one value, and a randomise() step with one arm.
+  plain <- apply_criteria(d, cf_criteria() |> include(~ x > 1, label = "pos"), id = "id")
+  rand  <- apply_criteria(
+    d,
+    cf_criteria() |>
+      include(~ x > 1, label = "pos") |>
+      randomise(by = "id", arms = "arm") |>
+      exclude(~ x == 4, label = "Lost"),
+    id = "id"
+  )
+  for (lay in list(consort_layout(as_consort_diagram(plain, branch_by = "arm")),
+                   consort_layout(as_consort_diagram(rand)))) {
+    conn <- lay$branch_connectors
+    expect_identical(conn$id, "branch_trunk")
+    expect_equal(conn$x0, conn$x1)   # vertical
+    expect_gt(conn$y0, conn$y1)      # points down
+  }
+  # Two or more branches also get a horizontal crossbar.
+  two <- consort_layout(as_consort_diagram(make_flow_parallel_rct(), branch_by = "arm"))
+  expect_setequal(two$branch_connectors$id, c("branch_trunk", "branch_crossbar"))
+})
+
 test_that("stage_label_by requires stage_by", {
   flow <- make_flow_crossover()
   expect_error(
@@ -348,6 +389,10 @@ test_that("stage boxes stack below their branch box without overlapping", {
       wrap_width = ww
     )
     lay <- consort_layout(d)
+    # Boxes are described by centre (x, y), width w and height h, so a box's
+    # top is y + h/2 and its bottom is y - h/2. Stage boxes are sorted top
+    # to bottom. The parent branch box is found by its label, which is the
+    # branch name alone or the name followed by "\n(n=...)".
     for (br in unique(lay$stage_boxes$branch)) {
       st <- lay$stage_boxes[lay$stage_boxes$branch == br, ]
       st <- st[order(-st$y), ]
@@ -394,6 +439,9 @@ test_that("count_by uses distinct counts", {
 test_that("main boxes never overlap in a long (14-step) pipeline", {
   d    <- tibble::tibble(id = 1:200, x = 1:200)
   crit <- cf_criteria()
+  # Build each formula with the current value of k inlined (x > 5, x > 10, ...).
+  # A plain `~ x > k * 5` would look up k when the formula is evaluated, after
+  # the loop, so every step would use k = 14.
   for (k in 1:14) {
     crit <- include(crit, rlang::new_formula(NULL, rlang::expr(x > !!(k * 5))),
                     label = paste("Step", k))
@@ -402,6 +450,7 @@ test_that("main boxes never overlap in a long (14-step) pipeline", {
   main <- consort_layout(as_consort_diagram(flow))$main_boxes
 
   expect_gte(nrow(main), 14L)
+  # Gap between each box's bottom edge and the top edge of the box below it.
   gaps <- (main$y[-nrow(main)] - main$h[-nrow(main)] / 2) - (main$y[-1L] + main$h[-1L] / 2)
   expect_true(all(gaps > 0))
 })
@@ -409,6 +458,8 @@ test_that("main boxes never overlap in a long (14-step) pipeline", {
 test_that("a tall exclusion box fits between the main boxes above and below it", {
   d    <- tibble::tibble(id = 1:100, x = 1:100)
   crit <- cf_criteria() |> include(~ x > 1, label = "Pre", category = "First")
+  # Six steps in one category give one exclusion box with six bullet lines.
+  # (new_formula() inlines k; see the 14-step test above.)
   for (k in 1:6) {
     crit <- include(crit, rlang::new_formula(NULL, rlang::expr(x > !!(k * 5))),
                     label = paste("Reason", k), category = "Six reasons")
@@ -570,6 +621,8 @@ test_that("count_by works with a randomise() split, counting each arm's units", 
   n_of <- function(lbl) as.integer(sub(".*\\(n=([0-9]+)\\).*", "\\1", lbl))
 
   expect_equal(n_of(lay$main_boxes$label[1]), dplyr::n_distinct(stats::na.omit(dat$cluster_id)))
+  # Each arm's heading box has an id ending in "_label"; the other branch
+  # boxes are that arm's cascade below it.
   arm_boxes <- lay$branch_boxes[grepl("_label$", lay$branch_boxes$id), ]
   entered <- dat[!is.na(dat$age), ]
   for (i in seq_len(nrow(arm_boxes))) {
@@ -688,6 +741,8 @@ test_that("NA arm values get their own arm cascade after a randomise() step", {
 
   arms <- unique(lay$branch_boxes$branch)
   expect_equal(arms, c("A", "B", "Unallocated"))
+  # Arm heading boxes (ids ending "_label"). Groups g1 and g4 are arm A
+  # (6 rows), g2 is B (3), g3 has no arm (3).
   labels <- lay$branch_boxes$label[grepl("_label$", lay$branch_boxes$id)]
   counts <- as.integer(gsub(".*[(]n=([0-9,]+)[)].*", "\\1", labels))
   expect_equal(counts, c(6L, 3L, 3L))

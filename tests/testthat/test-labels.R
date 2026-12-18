@@ -97,6 +97,8 @@ test_that("an include() step keeps its label on the main box; its exclusion box 
 })
 
 test_that("category bullets use `reason`, and warn for inclusion steps without one", {
+  # setup-options.R turns the missing-reason warning off for the suite; turn
+  # it back on here, and make it fire every time rather than once per 8 hours.
   withr::local_options(rlib_warning_verbosity = "verbose", cohortflow.warn_missing_reason = TRUE)
   dat <- mock_parallel_rct(n_participants = 200, seed = 1)
   crit <- cf_criteria() |>
